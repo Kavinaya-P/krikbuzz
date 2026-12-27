@@ -9,5 +9,5 @@ Real-time cricket match centre.
 4. Tests: `npm test`
 
 ## Status
-Done: auth, simulator, ball storage, WebSocket replay.
-Pending: predictions, chat, AI, web client.
+Done: auth, simulator, ball storage, WebSocket replay, predictions, leaderboard, moderated chat, AI commentary, Ask the match.
+Pending: web client, contract tests, deployment.

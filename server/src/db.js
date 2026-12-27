@@ -19,6 +19,12 @@ export async function migrate() {
       match_id TEXT NOT NULL REFERENCES matches(id), seq INTEGER NOT NULL,
       game_id INTEGER NOT NULL REFERENCES games(id), data JSONB NOT NULL,
       PRIMARY KEY (match_id, seq));
+    CREATE TABLE IF NOT EXISTS predictions (
+      user_id INTEGER NOT NULL REFERENCES users(id), match_id TEXT NOT NULL, game_id INTEGER NOT NULL,
+      innings INTEGER NOT NULL, over_no INTEGER NOT NULL, bucket TEXT NOT NULL, points INTEGER,
+      PRIMARY KEY (user_id, game_id, innings, over_no));
+    CREATE TABLE IF NOT EXISTS chat (id SERIAL PRIMARY KEY, match_id TEXT NOT NULL, name TEXT NOT NULL, text TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS ai_cache (key TEXT PRIMARY KEY, line TEXT NOT NULL);
     INSERT INTO matches VALUES ('demo', 'Chennai Comets vs Mumbai Mavericks') ON CONFLICT DO NOTHING;
   `);
 }

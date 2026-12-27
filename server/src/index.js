@@ -1,5 +1,6 @@
 import { createServer } from 'node:http';
 import express from 'express';
+import { fan } from './fan.js';
 import { api } from './routes.js';
 import { migrate } from './db.js';
 import { seedAdmin } from './auth.js';
@@ -12,6 +13,7 @@ for (const key of ['DATABASE_URL', 'JWT_SECRET'])
 const app = express();
 app.use(express.json({ limit: '10kb' }));
 app.use('/api', api);
+app.use('/api', fan);
 app.use((err, req, res, next) => {
   console.error(err.message);
   res.status(err.status ?? 500).json({ error: err.status ? 'Bad request' : 'Server error' });

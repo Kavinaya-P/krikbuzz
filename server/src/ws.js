@@ -38,6 +38,12 @@ export function attachWebSocket(server) {
     }
   });
 
+  feed.viewers = () => wss.clients.size;
+  feed.on('message', (m) => {
+    for (const c of wss.clients)
+      if (c.matchId === m.matchId && c.readyState === c.OPEN) c.send(JSON.stringify(m));
+  });
+
   // Drop connections that stopped answering.
   setInterval(() => {
     for (const c of wss.clients) {
