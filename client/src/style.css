@@ -1,5 +1,13 @@
 *{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:#f2f4f3;color:#14201a}
 header{background:#0b5d3b;color:#fff;padding:12px 16px}header p{margin:4px 0}.score{font-size:2.4rem;font-weight:700}
+.topbar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px}h1{font-size:1.3rem;margin:0}
+.top-actions{display:flex;align-items:center;gap:8px}.pill{font-size:.8rem;padding:3px 10px;border-radius:999px;font-weight:600}
+.pill.live{background:#178554}.pill.warn{background:#9b5c00}.ghost{background:rgba(255,255,255,.15);border-color:rgba(255,255,255,.4);margin:0;padding:6px 10px;font-size:.85rem}
+.meta{font-size:.9rem;opacity:.92}.strip{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
+.chip{display:inline-block;min-width:24px;text-align:center;font-size:.78rem;font-weight:700;padding:2px 6px;border-radius:999px;background:#e2e8e4;color:#14201a;margin-right:6px}
+.chip.boundary{background:#0b5d3b;color:#fff}.chip.wicket{background:#b42318;color:#fff}.chip.extra{background:#b56500;color:#fff}
+button.picked{outline:3px solid #e8a000;opacity:1}.quick-ask{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.chip-btn{background:#eef3f0;color:#14201a;border-color:#c4d0c9;font-size:.82rem;padding:6px 10px;margin:0}
 main{display:grid;gap:12px;padding:12px;max-width:960px;margin:auto}@media(min-width:720px){main{grid-template-columns:1fr 1fr;align-items:start}}
 section{background:#fff;border-radius:10px;padding:12px;min-width:0;overflow-wrap:anywhere}h2{font-size:1.05rem;margin:0 0 8px}
 ul,ol{margin:0;padding-left:20px;max-height:320px;overflow:auto}li{padding:4px 0}

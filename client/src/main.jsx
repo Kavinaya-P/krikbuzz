@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './style.css';
 
@@ -124,6 +124,14 @@ function Login({ onLogin }) {
   );
 }
 
+function badgeOf(b) {
+  if (b.wicket) return ['W', 'wicket'];
+  if (b.extra === 'wide') return ['WD', 'extra'];
+  if (b.extra === 'noball') return ['NB', 'extra'];
+  if (b.batterRuns === 4 || b.batterRuns === 6) return [String(b.batterRuns), 'boundary'];
+  return [b.batterRuns === 0 ? '•' : String(b.batterRuns), 'dot'];
+}
+
 function App() {
   const { balls, chat, status, summary } = useLiveMatch();
   const [session, setSession] = useState(stored);
@@ -132,6 +140,7 @@ function App() {
   const [notes, setNotes] = useState({});
   const [predBusy, setPredBusy] = useState(false);
   const [predicted, setPredicted] = useState(null);
+  const chatRef = useRef(null);
 
   const save = (s) => {
     setSession(s);
@@ -153,21 +162,35 @@ function App() {
     request(`${BASE}/leaderboard`).then((d) => setBoard(d.leaderboard)).catch(() => {});
   }, []);
   useEffect(refresh, [refresh, balls[0]?.seq]);
+  useEffect(() => {
+    if (chatRef.current) chatRef.current.scrollTop = chatRef.current.scrollHeight;
+  }, [chat.length]);
 
   const last = balls[0];
   return (
     <>
       <header>
-        <h1>Krikbuzz Live</h1>
-        <p role="status">{status}</p>
+        <div className="topbar">
+          <h1>Krikbuzz Live</h1>
+          <div className="top-actions">
+            <span className={`pill ${status === 'Live' ? 'live' : 'warn'}`} role="status">{status}</span>
+            {session && <button className="ghost" onClick={() => save(null)}>Log out {session.user.name}</button>}
+          </div>
+        </div>
         {last ? (
           <>
             <p>{last.battingTeam}, innings {last.innings}</p>
             <p className="score">{last.score.runs}/{last.score.wickets}</p>
             <p>{last.score.overs} overs · Run rate {last.score.runRate}{last.score.target && ` · Target ${last.score.target}`}</p>
+            <p className="meta">Batter: {last.batter} · Bowler: {last.bowler}</p>
+            <div className="strip" aria-label="Recent balls">
+              {balls.slice(0, 6).reverse().map((b) => {
+                const [label, kind] = badgeOf(b);
+                return <span key={b.seq} className={`chip ${kind}`}>{label}</span>;
+              })}
+            </div>
           </>
         ) : <p>Loading the score…</p>}
-        {session && <button onClick={() => save(null)}>Log out {session.user.name}</button>}
       </header>
       <main>
         {!session && <Login onLogin={save} />}
@@ -175,7 +198,15 @@ function App() {
           <h2>Ball by ball</h2>
           {!last && <p>Waiting for the first ball…</p>}
           <ul aria-live="polite">
-            {balls.map((b) => <li key={b.seq}><strong>{b.over}.{b.ball}</strong> {b.commentary}</li>)}
+            {balls.map((b) => {
+              const [label, kind] = badgeOf(b);
+              return (
+                <li key={b.seq}>
+                  <span className={`chip ${kind}`}>{label}</span>
+                  <strong>{b.over}.{b.ball}</strong> {b.commentary}
+                </li>
+              );
+            })}
           </ul>
         </section>
         <section>
@@ -183,13 +214,14 @@ function App() {
           {open ? <p>Runs in innings {open.innings}, over {open.over}?</p> : <p>Predictions are closed for now.</p>}
           {['0-5', '6-10', '11+'].map((bucket) => {
             const already = predicted && open && predicted.innings === open.innings && predicted.over === open.over;
+            const picked = already && predicted.bucket === bucket;
             return (
-              <button key={bucket} disabled={!session || !open || predBusy || already}
+              <button key={bucket} className={picked ? 'picked' : ''} disabled={!session || !open || predBusy || already}
                 onClick={async () => {
                   setPredBusy(true);
                   const ok = await send('predict', 'predictions', { innings: open.innings, over: open.over, bucket },
                     () => `Saved ${bucket} for over ${open.over}`);
-                  if (ok) setPredicted({ innings: open.innings, over: open.over });
+                  if (ok) setPredicted({ innings: open.innings, over: open.over, bucket });
                   setPredBusy(false);
                 }}>{bucket}</button>
             );
@@ -208,14 +240,24 @@ function App() {
             </>
           )}
           <h2>Ask the match</h2>
-          {session ? <TextForm label="Who is the top scorer?" button="Ask" voice
-            onSend={(question) => send('ask', 'ask', { question }, (d) => d.answer)} /> : <p>Log in to ask.</p>}
+          {session ? (
+            <>
+              <div className="quick-ask">
+                {['What is the score?', 'Who is the top scorer?', 'What is the run rate?', 'Most wickets?'].map((q) => (
+                  <button key={q} type="button" className="chip-btn"
+                    onClick={() => send('ask', 'ask', { question: q }, (d) => d.answer)}>{q}</button>
+                ))}
+              </div>
+              <TextForm label="Who is the top scorer?" button="Ask" voice
+                onSend={(question) => send('ask', 'ask', { question }, (d) => d.answer)} />
+            </>
+          ) : <p>Log in to ask.</p>}
           <p role="status">{notes.ask}</p>
         </section>
         <section>
           <h2>Fan chat</h2>
           {chat.length === 0 && <p>No messages yet.</p>}
-          <ul aria-live="polite">{chat.map((m) => <li key={m.id}><strong>{m.name}:</strong> {m.text}</li>)}</ul>
+          <ul ref={chatRef} aria-live="polite">{chat.map((m) => <li key={m.id}><strong>{m.name}:</strong> {m.text}</li>)}</ul>
           {session ? <TextForm label="Message" button="Send" onSend={(text) => send('chat', 'chat', { text }, () => '')} /> : <p>Log in to chat.</p>}
           <p className="error" role="alert">{notes.chat}</p>
         </section>
