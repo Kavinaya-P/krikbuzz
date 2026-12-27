@@ -49,6 +49,7 @@ export async function classify(question) {
 }
 
 let pausedUntil = 0;
+let lastCall = 0;
 feed.on('ball', async (b) => {
   if (!process.env.GROQ_API_KEY || !feed.viewers?.() || Date.now() < pausedUntil) return; // saves free quota
   const outcome = b.wicket ? 'wicket' : b.extra ?? `${b.batterRuns} runs`;
@@ -56,6 +57,8 @@ feed.on('ball', async (b) => {
   try {
     let [row] = await query('SELECT line FROM ai_cache WHERE key=$1', [key]);
     if (!row) {
+      if (Date.now() - lastCall < 8000) return; // leave quota for Ask and moderation
+      lastCall = Date.now();
       const line = await llm('Write one short, lively line of cricket commentary using only the facts given. Do not use digits or invent details.', `Bowler ${b.bowler}, batter ${b.batter}, outcome: ${outcome}`);
       if (!line || /\d/.test(line)) return;
       await query('INSERT INTO ai_cache VALUES ($1,$2) ON CONFLICT DO NOTHING', [key, line]);

@@ -10,7 +10,8 @@ api.post('/auth/login', login);
 
 api.get('/matches', async (req, res) => {
   const matches = await query(`
-    SELECT m.id, m.name, (SELECT data->'score' FROM balls b WHERE b.match_id=m.id ORDER BY seq DESC LIMIT 1) AS score
+    SELECT m.id, m.name, (SELECT data->'score' FROM balls b WHERE b.match_id=m.id ORDER BY seq DESC LIMIT 1) AS score,
+      (SELECT COALESCE(MAX(seq),0) FROM balls b WHERE b.match_id=m.id) AS "lastSeq"
     FROM matches m`);
   res.json({ matches });
 });

@@ -14,6 +14,7 @@ const app = express();
 app.use(express.json({ limit: '10kb' }));
 app.use('/api', api);
 app.use('/api', fan);
+app.use(express.static('client/dist'));
 app.use((err, req, res, next) => {
   console.error(err.message);
   res.status(err.status ?? 500).json({ error: err.status ? 'Bad request' : 'Server error' });
