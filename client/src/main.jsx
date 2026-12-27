@@ -99,10 +99,13 @@ function TextForm({ label, button, onSend, voice }) {
 function Login({ onLogin }) {
   const [mode, setMode] = useState('login');
   const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
   async function submit(e) {
     e.preventDefault();
+    setBusy(true);
     try { onLogin(await request(`/api/auth/${mode}`, Object.fromEntries(new FormData(e.target)))); }
     catch (err) { setError(err.message); }
+    finally { setBusy(false); }
   }
   return (
     <section>
@@ -111,8 +114,8 @@ function Login({ onLogin }) {
         {mode === 'signup' && <input name="name" aria-label="Name" placeholder="Name" required />}
         <input name="email" type="email" aria-label="Email" placeholder="Email" required />
         <input name="password" type="password" aria-label="Password" placeholder="Password (6+ characters)" minLength={6} required />
-        <button>{mode === 'login' ? 'Log in' : 'Sign up'}</button>
-        <button type="button" onClick={() => { setMode(mode === 'login' ? 'signup' : 'login'); setError(''); }}>
+        <button disabled={busy}>{busy ? 'Please wait…' : mode === 'login' ? 'Log in' : 'Sign up'}</button>
+        <button type="button" disabled={busy} onClick={() => { setMode(mode === 'login' ? 'signup' : 'login'); setError(''); }}>
           {mode === 'login' ? 'New here? Sign up' : 'Have an account? Log in'}
         </button>
       </form>
@@ -127,6 +130,8 @@ function App() {
   const [open, setOpen] = useState(null);
   const [board, setBoard] = useState(null);
   const [notes, setNotes] = useState({});
+  const [predBusy, setPredBusy] = useState(false);
+  const [predicted, setPredicted] = useState(null);
 
   const save = (s) => {
     setSession(s);
@@ -176,11 +181,19 @@ function App() {
         <section>
           <h2>Predict the next over</h2>
           {open ? <p>Runs in innings {open.innings}, over {open.over}?</p> : <p>Predictions are closed for now.</p>}
-          {['0-5', '6-10', '11+'].map((bucket) => (
-            <button key={bucket} disabled={!session || !open}
-              onClick={() => send('predict', 'predictions', { innings: open.innings, over: open.over, bucket },
-                () => `Saved ${bucket} for over ${open.over}`)}>{bucket}</button>
-          ))}
+          {['0-5', '6-10', '11+'].map((bucket) => {
+            const already = predicted && open && predicted.innings === open.innings && predicted.over === open.over;
+            return (
+              <button key={bucket} disabled={!session || !open || predBusy || already}
+                onClick={async () => {
+                  setPredBusy(true);
+                  const ok = await send('predict', 'predictions', { innings: open.innings, over: open.over, bucket },
+                    () => `Saved ${bucket} for over ${open.over}`);
+                  if (ok) setPredicted({ innings: open.innings, over: open.over });
+                  setPredBusy(false);
+                }}>{bucket}</button>
+            );
+          })}
           <p role="status">{session ? notes.predict : 'Log in to predict.'}</p>
           <h2>Leaderboard</h2>
           {board === null ? <p>Loading…</p> : board.length === 0 ? <p>No predictions yet.</p> :

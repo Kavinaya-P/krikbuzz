@@ -3,7 +3,7 @@ const CACHE = 'krikbuzz-v1';
 self.addEventListener('install', (e) => e.waitUntil((async () => {
   const cache = await caches.open(CACHE);
   const html = await (await fetch('/')).text();
-  await cache.addAll(['/', ...(html.match(/\/assets\/[^"']+/g) ?? [])]);
+  await cache.addAll(['/', '/manifest.webmanifest', '/icon.svg', ...(html.match(/\/assets\/[^"']+/g) ?? [])]);
   await self.skipWaiting();
 })()));
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));

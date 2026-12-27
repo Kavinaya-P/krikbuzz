@@ -49,11 +49,11 @@ Logged-in requests send `Authorization: Bearer <token>`. The demo match id is `d
 | M5 Chat, rate limit, moderation | Done; local word list if the AI is unavailable |
 | M6a AI commentary | Partial: AI lines are reused or prepared per outcome; basic line if unavailable |
 | M6b Ask the match | Done for a set list: score, run rate, target, runs needed, top scorer, wicket-taker, player runs, bowler figures, extras, fours, sixes |
-| M7 Responsive UI and accessibility basics | Done;|
+| M7 Responsive UI and accessibility basics | Done |
 | G1 Redis scaling | Not done |
 | G2 Innings summary | Done: calculated highlights, AI headline when quota allows |
 | Bonus: voice Ask | Done; tested on mobile Chrome |
-| Bonus: offline scorecard | done |
+| Bonus: offline scorecard | Done |
 
 ## Scoring
 10 points for the exact bucket, 3 for a neighbouring bucket on either side.
