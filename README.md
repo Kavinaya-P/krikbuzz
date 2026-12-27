@@ -24,11 +24,10 @@ Tests: `npm test` (unit) and `BASE_URL=<server> npm run test:contract` (API and 
 | M3 WebSocket fan-out and replay | Done |
 | M4 Predictions and leaderboard | Done |
 | M5 Chat, rate limit, moderation | Done; word list only if the AI is unavailable |
-| M6a AI commentary | Partial: a basic line on every ball, replaced by an AI line when quota and cache allow |
-| M6b Ask the match | Done for score, run rate, target, top scorer, wicket-taker, player runs, fours, sixes; current match only |
-| M7 Responsive UI and accessibility basics | Done |
-| G1 Redis, G2 innings summary, bonuses | Not done |
-
+| M6a AI commentary | Done with limits: AI-written lines, some reused or prepared per outcome; basic line if unavailable |
+| G2 Innings summary | Done: AI headline when quota allows, calculated highlights |
+| Bonus: voice Ask | Done; tested on mobile Chrome, needs browser speech support and a working mic 
+| G1 Redis, push, offline PWA | Not done |
 ## AI usage log
 | Where | How AI was used |
 |---|---|
