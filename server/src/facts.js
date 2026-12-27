@@ -35,3 +35,14 @@ export const templateLine = (b) => {
   const what = b.wicket ? 'OUT!' : b.extra ? `${b.extra}.` : ['no run.','one run.','two runs.','three runs.','FOUR!','','SIX!'][b.batterRuns];
   return `${b.bowler} to ${b.batter}, ${what}`;
 };
+
+export function highlightsOf(balls) {
+  const scorer = best(tally(balls, 'batter', (b) => b.batterRuns));
+  const bowler = best(tally(balls, 'bowler', (b) => (b.wicket ? 1 : 0)));
+  const count = (n) => balls.filter((b) => b.batterRuns === n).length;
+  return [
+    `Top scorer: ${scorer.names} (${scorer.max} runs).`,
+    bowler.max ? `Best bowling: ${bowler.names} (${bowler.max} wickets).` : 'No wickets fell.',
+    `Boundaries: ${count(4)} fours and ${count(6)} sixes.`,
+  ];
+}

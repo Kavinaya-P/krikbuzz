@@ -19,6 +19,7 @@ async function request(url, body, token) {
 function useLiveMatch() {
   const [balls, setBalls] = useState([]);
   const [chat, setChat] = useState([]);
+  const [summary, setSummary] = useState(null);
   const [status, setStatus] = useState('Connecting…');
   useEffect(() => {
     let socket, timer, lastSeq = null, stopped = false;
@@ -34,6 +35,7 @@ function useLiveMatch() {
         socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?matchId=demo&since=${lastSeq}`);
         socket.onopen = () => {
           setStatus('Live');
+          request(`${BASE}/summary`).then((d) => setSummary(d.summary)).catch(() => {});
           request(`${BASE}/chat`).then((d) => addChat(d.messages)).catch(() => {});
         };
         socket.onmessage = (e) => {
@@ -44,6 +46,7 @@ function useLiveMatch() {
           } else if (m.type === 'commentary') {
             setBalls((old) => old.map((b) => (b.seq === m.ballSeq ? { ...b, commentary: m.text } : b)));
           } else if (m.type === 'chat') addChat([m]);
+          else if (m.type === 'summary') setSummary(m);
         };
         socket.onclose = retry;
       } catch { retry(); }
@@ -56,12 +59,23 @@ function useLiveMatch() {
     connect();
     return () => { stopped = true; clearTimeout(timer); socket?.close(); };
   }, []);
-  return { balls, chat, status };
+  return { balls, chat, status, summary };
 }
 
-function TextForm({ label, button, onSend }) {
+const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+function TextForm({ label, button, onSend, voice }) {
+  const [hint, setHint] = useState('');
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
+  function listen() {
+    const r = new Speech();
+    r.lang = 'en-IN';
+    r.onresult = (e) => { setText(e.results[0][0].transcript); setHint('Check the question, then press Ask.'); };
+    r.onerror = () => setHint('Could not hear you. Check microphone access or type instead.');
+    setHint('Listening…');
+    r.start();
+  }
   return (
     <form onSubmit={async (e) => {
       e.preventDefault();
@@ -71,6 +85,8 @@ function TextForm({ label, button, onSend }) {
     }}>
       <input aria-label={label} placeholder={label} value={text} onChange={(e) => setText(e.target.value)} maxLength={200} required />
       <button disabled={busy}>{busy ? 'Sending…' : button}</button>
+      {voice && Speech && <button type="button" onClick={listen}>Speak</button>}
+      <p role="status">{hint}</p>
     </form>
   );
 }
@@ -101,7 +117,7 @@ function Login({ onLogin }) {
 }
 
 function App() {
-  const { balls, chat, status } = useLiveMatch();
+  const { balls, chat, status, summary } = useLiveMatch();
   const [session, setSession] = useState(stored);
   const [open, setOpen] = useState(null);
   const [board, setBoard] = useState(null);
@@ -166,8 +182,15 @@ function App() {
             <ol>{board.map((p, i) => <li key={i}>{p.name}: {p.points}</li>)}</ol>}
         </section>
         <section>
+          {summary && (
+            <>
+              <h2>Innings {summary.innings} summary</h2>
+              <p>{summary.headline} {summary.score}</p>
+              <ul>{summary.highlights.map((h) => <li key={h}>{h}</li>)}</ul>
+            </>
+          )}
           <h2>Ask the match</h2>
-          {session ? <TextForm label="Who is the top scorer?" button="Ask"
+          {session ? <TextForm label="Who is the top scorer?" button="Ask" voice
             onSend={(question) => send('ask', 'ask', { question }, (d) => d.answer)} /> : <p>Log in to ask.</p>}
           <p role="status">{notes.ask}</p>
         </section>

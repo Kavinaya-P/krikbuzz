@@ -1,6 +1,7 @@
-import { query } from './db.js';
+import { isInningsOver } from './scoring.js';
+import { query, ballsSince } from './db.js';
 import { feed } from './simulator.js';
-import { INTENTS } from './facts.js';
+import { INTENTS, highlightsOf } from './facts.js';
 
 // Each Groq model has its own daily quota, so fans' requests use a different model from commentary.
 const CHAT_MODEL = () => process.env.GROQ_CHAT_MODEL || 'openai/gpt-oss-120b';
@@ -89,6 +90,18 @@ async function writeLines(b) {
   }
 }
 
+// One request writes a reusable line per outcome, so every watched ball can show AI-written text.
+let poolTried = 0;
+async function writePool() {
+  if (Date.now() - poolTried < 600000) return;
+  poolTried = Date.now();
+  const reply = await llm(`Write reusable cricket commentary. Reply only with a JSON object with exactly these keys: ${OUTCOMES.join(', ')}. Each value is one line using the placeholders {batter} and {bowler}. No digits.`, 'Write the lines.', CHAT_MODEL(), 1500);
+  const lines = JSON.parse(reply.match(/\{[\s\S]*\}/)[0]);
+  for (const o of OUTCOMES)
+    if (typeof lines[o] === 'string' && !/\d/.test(lines[o]))
+      await query('INSERT INTO ai_cache VALUES ($1,$2) ON CONFLICT DO NOTHING', [`*|${o}`, lines[o]]);
+}
+
 feed.on('ball', async (b) => {
   if (!process.env.GROQ_API_KEY || !feed.viewers?.()) return; // saves free quota
   const key = `${b.batter}|${b.bowler}|${b.wicket ? 'wicket' : b.extra ?? `${b.batterRuns} runs`}`;
@@ -96,8 +109,20 @@ feed.on('ball', async (b) => {
   try {
     let [row] = await find();
     if (!row) {
-      await writeLines(b);
+      await writeLines(b).catch((e) => {
+        pausedUntil = Date.now() + 600000;
+        console.error('Commentary:', e.message);
+      });
       [row] = await find();
+    }
+    if (!row) {
+      const generic = () => query('SELECT line FROM ai_cache WHERE key=$1', [`*|${key.split('|')[2]}`]);
+      [row] = await generic();
+      if (!row) {
+        await writePool();
+        [row] = await generic();
+      }
+      if (row) row = { line: row.line.replaceAll('{batter}', b.batter).replaceAll('{bowler}', b.bowler) };
     }
     if (!row) return; // the template line stays
     await query(`UPDATE balls SET data=jsonb_set(data,'{commentary}',to_jsonb($1::text)) WHERE match_id=$2 AND seq=$3`, [row.line, b.matchId, b.seq]);
@@ -105,5 +130,31 @@ feed.on('ball', async (b) => {
   } catch (e) {
     pausedUntil = Date.now() + 600000;
     console.error('Commentary:', e.message);
+  }
+});
+
+// Innings summary: highlights are calculated from stored balls; the AI writes only the headline.
+let summary = null;
+let summaryDay = '';
+let summaryCalls = 0;
+export const latestSummary = () => summary;
+
+feed.on('ball', async (b) => {
+  if (!isInningsOver(b.state)) return;
+  try {
+    const balls = (await ballsSince(b.matchId, 0)).filter((x) => x.gameId === b.gameId && x.innings === b.innings);
+    let headline = `${b.battingTeam} complete their innings.`;
+    const today = new Date().toISOString().slice(0, 10);
+    if (today !== summaryDay) [summaryDay, summaryCalls] = [today, 0];
+    if (feed.viewers?.() && summaryCalls < 20) {
+      summaryCalls += 1;
+      const line = await llm('Write one sentence summarising a cricket innings using only these facts. No digits.', highlightsOf(balls).join(' '))
+        .catch((e) => console.error('Summary:', e.message));
+      if (line && !/\d/.test(line)) headline = line;
+    }
+    summary = { innings: b.innings, headline, score: `${b.score.runs}/${b.score.wickets} in ${b.score.overs} overs`, highlights: highlightsOf(balls) };
+    feed.emit('message', { type: 'summary', matchId: b.matchId, ...summary });
+  } catch (e) {
+    console.error('Summary:', e.message);
   }
 });

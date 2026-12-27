@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { query, ballsSince } from './db.js';
 import { requireRole } from './auth.js';
 import { feed, locked, openOver } from './simulator.js';
-import { isAbusive, classify } from './ai.js';
+import { isAbusive, classify, latestSummary } from './ai.js';
 import { answerFrom } from './facts.js';
 
 export const fan = Router();
@@ -17,6 +17,8 @@ const limit = (kind) => (req, res, next) => {
   hits.set(key, [...recent, Date.now()]);
   next();
 };
+
+fan.get('/matches/:id/summary', onlyDemo, (req, res) => res.json({ summary: latestSummary() }));
 
 fan.get('/matches/:id/predictions/open', onlyDemo, (req, res) => res.json({ open: openOver() }));
 
