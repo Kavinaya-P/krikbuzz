@@ -48,3 +48,7 @@ export const scoreOf = (s) => ({
   overs: `${Math.floor(s.legalBalls / 6)}.${s.legalBalls % 6}`,
   runRate: s.legalBalls ? Number(((s.runs * 6) / s.legalBalls).toFixed(2)) : 0,
 });
+
+const BUCKETS = ['0-5', '6-10', '11+'];
+export const bucketOf = (runs) => BUCKETS[runs <= 5 ? 0 : runs <= 10 ? 1 : 2];
+export const points = (picked, actual) => [10, 3, 0][Math.abs(BUCKETS.indexOf(picked) - BUCKETS.indexOf(actual))];
