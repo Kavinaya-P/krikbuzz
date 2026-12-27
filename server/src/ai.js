@@ -15,7 +15,7 @@ async function llm(system, user, model = CHAT_MODEL(), maxTokens = 400) {
       messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
     }),
   });
-  if (!res.ok) throw new Error(`Groq returned ${res.status}`);
+  if (!res.ok) throw new Error(`Groq returned ${res.status} for ${model}: ${(await res.text()).slice(0, 300)}`);
   return (await res.json()).choices[0].message.content.trim();
 }
 
@@ -38,6 +38,20 @@ const COMMON = [
   [/^(what is|what's) the (current )?run rate\s*\??$/i, 'run_rate'],
 ];
 
+// Used only when Groq is unavailable. Anything unclear is refused; numbers still come from stored balls.
+export function keywordIntent(q) {
+  if (/\b(will|would|should|predict|win|winner|best|yesterday|last|ipl|bowled|conceded)\b/i.test(q)) return 'unsupported';
+  const most = /\b(top|most|highest)\b/i.test(q);
+  if (most && /wicket/i.test(q)) return 'top_wicket_taker';
+  if (most && /(scor|runs|batter|batsman)/i.test(q)) return 'top_scorer';
+  if (/run ?rate/i.test(q)) return 'run_rate';
+  if (/target|chasing/i.test(q)) return 'target';
+  if (/\bfours\b/i.test(q)) return 'fours';
+  if (/\bsixes\b/i.test(q)) return 'sixes';
+  if (/\b(score|status|wickets)\b/i.test(q)) return 'score';
+  return 'unsupported';
+}
+
 export async function classify(question) {
   const common = COMMON.find(([pattern]) => pattern.test(question));
   if (common) return { intent: common[1] };
@@ -46,7 +60,7 @@ export async function classify(question) {
     return JSON.parse(reply.match(/\{[\s\S]*\}/)[0]);
   } catch (e) {
     console.error('Ask:', e.message);
-    return { intent: 'unsupported' };
+    return { intent: keywordIntent(question) };
   }
 }
 
