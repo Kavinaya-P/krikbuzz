@@ -8,7 +8,8 @@
     "build": "vite build client",
     "start": "node server/src/index.js",
     "dev": "node --env-file=.env server/src/index.js",
-    "test": "node --test server/test/*.test.js"
+    "test": "node --test server/test/*.test.js",
+    "test:contract": "node --test server/contract/*.test.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
