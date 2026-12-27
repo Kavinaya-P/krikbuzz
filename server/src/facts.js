@@ -1,6 +1,6 @@
 // Answers are computed here from stored balls, so the AI never supplies a number.
-export const INTENTS = ['score','run_rate','target','top_scorer','top_wicket_taker','player_runs','fours','sixes','unsupported'];
-export const REFUSAL = "I can't answer that from this match's data. Ask about the score, run rate, target, top scorer, wickets, fours or sixes.";
+export const INTENTS = ['score','run_rate','target','top_scorer','top_wicket_taker','player_runs','fours','sixes','bowler_figures','required_runs','extras','unsupported'];
+export const REFUSAL = "I can't answer that from this match's data. Ask about the score, run rate, target, top scorer, wickets, a player's runs or bowling, runs needed, extras, fours or sixes.";
 
 const best = (totals) => {
   const max = Math.max(0, ...Object.values(totals));
@@ -26,7 +26,25 @@ export function answerFrom(intent, player, balls) {
     const t = best(tally(balls, 'bowler', (b) => (b.wicket ? 1 : 0)));
     return t.max ? `Most wickets: ${t.names} with ${t.max}.` : 'No wickets have fallen yet.';
   }
-  if (intent === 'player_runs') return player in runs ? `${player} has ${runs[player]} runs.` : `I have no batting data for that player.`;
+  const find = (key) => balls.find((b) => b[key]?.toLowerCase() === String(player).toLowerCase())?.[key];
+  if (intent === 'player_runs') {
+    const name = find('batter');
+    return name ? `${name} has ${runs[name]} runs.` : 'I have no batting data for that player.';
+  }
+  if (intent === 'bowler_figures') {
+    const name = find('bowler');
+    if (!name) return 'I have no bowling data for that player.';
+    const own = balls.filter((b) => b.bowler === name);
+    return `${name} has taken ${own.filter((b) => b.wicket).length} wickets and conceded ${own.reduce((n, b) => n + b.runs, 0)} runs.`;
+  }
+  if (intent === 'required_runs') {
+    if (!s.target) return 'There is no chase yet: this is the first innings.';
+    return `${last.battingTeam} need ${Math.max(0, s.target - s.runs)} more runs from ${120 - last.state.legalBalls} balls.`;
+  }
+  if (intent === 'extras') {
+    const extras = balls.filter((b) => b.extra);
+    return `There have been ${extras.length} extra runs in this match.`;
+  }
   const value = intent === 'fours' ? 4 : 6;
   return `${balls.filter((b) => b.batterRuns === value).length} ${intent} have been hit in this match.`;
 }
