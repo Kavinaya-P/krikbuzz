@@ -16,8 +16,13 @@ async function request(url, body, token) {
   return data;
 }
 
+const savedBalls = () => { try { return JSON.parse(localStorage.getItem('balls')) ?? []; } catch { return []; } };
+
 function useLiveMatch() {
-  const [balls, setBalls] = useState([]);
+  const [balls, setBalls] = useState(savedBalls);
+  useEffect(() => {
+    try { if (balls.length) localStorage.setItem('balls', JSON.stringify(balls)); } catch { /* offline copy is optional */ }
+  }, [balls]);
   const [chat, setChat] = useState([]);
   const [summary, setSummary] = useState(null);
   const [status, setStatus] = useState('Connecting…');
@@ -35,14 +40,14 @@ function useLiveMatch() {
         socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?matchId=demo&since=${lastSeq}`);
         socket.onopen = () => {
           setStatus('Live');
-          request(`${BASE}/summary`).then((d) => setSummary(d.summary)).catch(() => { });
-          request(`${BASE}/chat`).then((d) => addChat(d.messages)).catch(() => { });
+          request(`${BASE}/summary`).then((d) => setSummary(d.summary)).catch(() => {});
+          request(`${BASE}/chat`).then((d) => addChat(d.messages)).catch(() => {});
         };
         socket.onmessage = (e) => {
           const m = JSON.parse(e.data);
           if (m.type === 'ball') {
             lastSeq = m.seq; // on reconnect we ask only for what came after this
-            setBalls((old) => [m, ...old].slice(0, 30));
+            setBalls((old) => [m, ...old.filter((b) => b.seq !== m.seq)].slice(0, 30));
           } else if (m.type === 'commentary') {
             setBalls((old) => old.map((b) => (b.seq === m.ballSeq ? { ...b, commentary: m.text } : b)));
           } else if (m.type === 'chat') addChat([m]);
@@ -140,7 +145,7 @@ function App() {
   }
   const refresh = useCallback(() => {
     request(`${BASE}/predictions/open`).then((d) => setOpen(d.open)).catch(() => setOpen(null));
-    request(`${BASE}/leaderboard`).then((d) => setBoard(d.leaderboard)).catch(() => { });
+    request(`${BASE}/leaderboard`).then((d) => setBoard(d.leaderboard)).catch(() => {});
   }, []);
   useEffect(refresh, [refresh, balls[0]?.seq]);
 
@@ -206,4 +211,5 @@ function App() {
   );
 }
 
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 createRoot(document.getElementById('root')).render(<App />);
