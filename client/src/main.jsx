@@ -35,8 +35,8 @@ function useLiveMatch() {
         socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?matchId=demo&since=${lastSeq}`);
         socket.onopen = () => {
           setStatus('Live');
-          request(`${BASE}/summary`).then((d) => setSummary(d.summary)).catch(() => {});
-          request(`${BASE}/chat`).then((d) => addChat(d.messages)).catch(() => {});
+          request(`${BASE}/summary`).then((d) => setSummary(d.summary)).catch(() => { });
+          request(`${BASE}/chat`).then((d) => addChat(d.messages)).catch(() => { });
         };
         socket.onmessage = (e) => {
           const m = JSON.parse(e.data);
@@ -72,7 +72,7 @@ function TextForm({ label, button, onSend, voice }) {
     const r = new Speech();
     r.lang = 'en-IN';
     r.onresult = (e) => { setText(e.results[0][0].transcript); setHint('Check the question, then press Ask.'); };
-    r.onerror = () => setHint('Could not hear you. Check microphone access or type instead.');
+    r.onerror = (e) => setHint(`Voice input failed (${e.error}). Please try again or type instead.`);
     setHint('Listening…');
     r.start();
   }
@@ -140,7 +140,7 @@ function App() {
   }
   const refresh = useCallback(() => {
     request(`${BASE}/predictions/open`).then((d) => setOpen(d.open)).catch(() => setOpen(null));
-    request(`${BASE}/leaderboard`).then((d) => setBoard(d.leaderboard)).catch(() => {});
+    request(`${BASE}/leaderboard`).then((d) => setBoard(d.leaderboard)).catch(() => { });
   }, []);
   useEffect(refresh, [refresh, balls[0]?.seq]);
 
