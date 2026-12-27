@@ -27,6 +27,10 @@ One Node process on Render serves the client, API, WebSocket hub and simulator.
 - **Reconnect:** the client sends its last `seq`. Live balls are held while missed ones are read, then sent without duplicates.
 - **Predictions:** saving and bowling share one queue, so an over cannot start between the lock check and the insert.
 - **Grounding:** AI picks a question type; code computes the answer from stored balls.
+- **Commentary:** saved lines are reused. Keys starting with `*` hold general lines for an outcome.
+- **Fallbacks:** if Groq fails, Ask uses keyword matching, moderation uses a word list and the basic commentary line stays.
+- **Innings summary:** code calculates three highlights; AI writes only the headline. The latest summary is held in memory.
+- **Offline:** a service worker caches the app, and the browser stores recent balls.
 
 ## Trade-offs
 - One process is simple, but it is a single point of failure. Rate limits and the queue live in memory.
