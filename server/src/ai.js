@@ -2,14 +2,16 @@ import { query } from './db.js';
 import { feed } from './simulator.js';
 import { INTENTS } from './facts.js';
 
-async function llm(system, user) {
-  const model = process.env.GROQ_MODEL || 'openai/gpt-oss-20b';
+// Each Groq model has its own daily quota, so fans' requests use a different model from commentary.
+const CHAT_MODEL = () => process.env.GROQ_CHAT_MODEL || 'openai/gpt-oss-120b';
+
+async function llm(system, user, model = CHAT_MODEL(), maxTokens = 400) {
   const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
     method: 'POST',
     signal: AbortSignal.timeout(5000),
     headers: { Authorization: `Bearer ${process.env.GROQ_API_KEY}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      model, max_completion_tokens: 400, ...(model.includes('gpt-oss') && { reasoning_effort: 'low' }),
+      model, max_completion_tokens: maxTokens, ...(model.includes('gpt-oss') && { reasoning_effort: 'low' }),
       messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
     }),
   });
@@ -32,7 +34,7 @@ export async function isAbusive(text) {
 // Common questions are matched exactly, so they work even when Groq is rate limited.
 const COMMON = [
   [/^(who is|who's) the (top|highest) (run )?scorer\s*\??$/i, 'top_scorer'],
-  [/^(what is|what's) the score\s*\??$/i, 'score'],
+  [/^(what is|what's) the (current )?(score|status)( of the match)?\s*\??$/i, 'score'],
   [/^(what is|what's) the (current )?run rate\s*\??$/i, 'run_rate'],
 ];
 
@@ -48,26 +50,46 @@ export async function classify(question) {
   }
 }
 
+// One request writes a line for every outcome of a batter-bowler pair; all are saved and reused.
+const OUTCOMES = ['0 runs', '1 runs', '2 runs', '3 runs', '4 runs', '6 runs', 'wicket', 'wide', 'noball'];
 let pausedUntil = 0;
 let lastCall = 0;
+let day = '';
+let callsToday = 0;
+
+async function writeLines(b) {
+  const today = new Date().toISOString().slice(0, 10);
+  if (today !== day) [day, callsToday] = [today, 0];
+  if (callsToday >= 90 || Date.now() < pausedUntil || Date.now() - lastCall < 15000) return;
+  lastCall = Date.now();
+  callsToday += 1;
+  const reply = await llm(
+    `Write short, lively cricket commentary using only the facts given. Reply only with a JSON object with exactly these keys: ${OUTCOMES.join(', ')}. Each value is one line for that outcome. No digits, no invented details.`,
+    `Bowler ${b.bowler}, batter ${b.batter}`,
+    process.env.GROQ_MODEL || 'openai/gpt-oss-20b', 1500);
+  const lines = JSON.parse(reply.match(/\{[\s\S]*\}/)[0]);
+  for (const outcome of OUTCOMES) {
+    const line = lines[outcome];
+    if (typeof line === 'string' && line && !/\d/.test(line))
+      await query('INSERT INTO ai_cache VALUES ($1,$2) ON CONFLICT DO NOTHING', [`${b.batter}|${b.bowler}|${outcome}`, line]);
+  }
+}
+
 feed.on('ball', async (b) => {
-  if (!process.env.GROQ_API_KEY || !feed.viewers?.() || Date.now() < pausedUntil) return; // saves free quota
-  const outcome = b.wicket ? 'wicket' : b.extra ?? `${b.batterRuns} runs`;
-  const key = `${b.batter}|${b.bowler}|${outcome}`;
+  if (!process.env.GROQ_API_KEY || !feed.viewers?.()) return; // saves free quota
+  const key = `${b.batter}|${b.bowler}|${b.wicket ? 'wicket' : b.extra ?? `${b.batterRuns} runs`}`;
+  const find = () => query('SELECT line FROM ai_cache WHERE key=$1', [key]);
   try {
-    let [row] = await query('SELECT line FROM ai_cache WHERE key=$1', [key]);
+    let [row] = await find();
     if (!row) {
-      if (Date.now() - lastCall < 8000) return; // leave quota for Ask and moderation
-      lastCall = Date.now();
-      const line = await llm('Write one short, lively line of cricket commentary using only the facts given. Do not use digits or invent details.', `Bowler ${b.bowler}, batter ${b.batter}, outcome: ${outcome}`);
-      if (!line || /\d/.test(line)) return;
-      await query('INSERT INTO ai_cache VALUES ($1,$2) ON CONFLICT DO NOTHING', [key, line]);
-      row = { line };
+      await writeLines(b);
+      [row] = await find();
     }
+    if (!row) return; // the template line stays
     await query(`UPDATE balls SET data=jsonb_set(data,'{commentary}',to_jsonb($1::text)) WHERE match_id=$2 AND seq=$3`, [row.line, b.matchId, b.seq]);
     feed.emit('message', { type: 'commentary', matchId: b.matchId, ballSeq: b.seq, text: row.line });
   } catch (e) {
-    pausedUntil = Date.now() + 30000; // the template line stays
+    pausedUntil = Date.now() + 600000;
     console.error('Commentary:', e.message);
   }
 });
